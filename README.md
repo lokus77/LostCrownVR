@@ -1,6 +1,13 @@
-# Prince of Persia: The Lost Crown VR
+# Prince of Persia: The Lost Crown VR (VR controllers fork)
 
-True stereo VR for Prince of Persia: The Lost Crown. Both eyes are drawn from the same game tick, so there is no alternate-eye shimmer and no warping. The game becomes a diorama floating in front of you: its real 3D world stays 3D, so backgrounds sit behind the stage and the Prince and the foreground come out toward you. You play seated with a gamepad; there are no motion controls.
+> **This is a fork of [scubasteve2365/LostCrownVR](https://github.com/scubasteve2365/LostCrownVR).** All the VR work is the original author's. This fork adds:
+> - **VR controller support**: play with your headset's controllers (Meta Touch, Index, WMR, Vive) instead of a gamepad, with a configurable button layout and the game's button prompts showing your VR buttons. See [VR controllers](#vr-controllers).
+> - **VR menu in English or Spanish** (*menú VR en castellano o inglés*), chosen in the menu itself, and a VR CONTROLS tab to change the buttons.
+> - The VR menu opens with a click of the left stick.
+>
+> Downloads are on this fork's [Releases](../../releases) page. Please report issues with the VR controllers here, not to the original project.
+
+True stereo VR for Prince of Persia: The Lost Crown. Both eyes are drawn from the same game tick, so there is no alternate-eye shimmer and no warping. The game becomes a diorama floating in front of you: its real 3D world stays 3D, so backgrounds sit behind the stage and the Prince and the foreground come out toward you. You play seated with a gamepad, or with your VR controllers used as one; there are no motion controls.
 
 ![Both eyes](docs/both-eyes.jpg)
 
@@ -14,7 +21,7 @@ True stereo VR for Prince of Persia: The Lost Crown. Both eyes are drawn from th
 - A PC VR headset with an OpenXR runtime. Two have been tested:
   - SteamVR, set as your OpenXR runtime (SteamVR settings, OpenXR)
   - Virtual Desktop's VDXR, for headsets like the Meta Quest 3
-- A gamepad (Xbox type; PlayStation pads through Steam Input)
+- A gamepad (Xbox type; PlayStation pads through Steam Input), or your VR controllers (see below)
 
 ## Install
 
@@ -28,11 +35,11 @@ If another mod already uses `winhttp.dll` in the game folder, the installer rena
 
 The mod is not signed, so Windows may warn you about the bat file. It is plain text, so you can read it first.
 
-If the game stays flat, open the menu (hold both sticks, or press Insert). It tells you if VR did not start and why. If no OpenXR runtime is set and SteamVR is installed, the mod uses SteamVR for this game. Nothing on your PC is changed.
+If the game stays flat, open the menu (click the left stick, or press Insert). It tells you if VR did not start and why. If no OpenXR runtime is set and SteamVR is installed, the mod uses SteamVR for this game. Nothing on your PC is changed.
 
 ## Settings
 
-Hold both sticks in for half a second to open the menu in the headset, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch tabs, up and down choose a setting, left and right change it, A (Enter) selects and B (Esc) closes. Every row shows a short explanation at the bottom of the menu. The menu is drawn in the game's own font and menu art, loaded from the game while it runs.
+Click the left stick to open or close the menu in the headset, or press Insert on the keyboard. The menu speaks English or Spanish (Language on the MENU tab). The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch tabs, up and down choose a setting, left and right change it, A (Enter) selects and B (Esc) closes. Every row shows a short explanation at the bottom of the menu. The menu is drawn in the game's own font and menu art, loaded from the game while it runs.
 
 ### Stage
 
@@ -66,6 +73,27 @@ Hold both sticks in for half a second to open the menu in the headset, or press 
 | Menu size, height, distance | Where this menu floats. The stage does not change |
 | Reset to defaults | Puts every setting back to how it started |
 | Close | Closes the menu |
+
+## VR controllers
+
+The headset's controllers work like an Xbox pad: the mod reads them through OpenXR and presses the keyboard keys the game binds to each pad button in the current screen (its own bindings, read while it runs and saved to `LostCrownVR\bindings.json`). Keys are only pressed while the game window has the focus. The mod menu reads them as a pad. A real pad keeps working at the same time.
+
+| Controller | Pad |
+|---|---|
+| Thumbsticks, thumbstick clicks | Sticks, L3 / R3 |
+| A / B (right), X / Y (left) | A / B / X / Y |
+| Triggers | LT / RT |
+| Grips | LB / RB |
+| Left menu button | Start |
+| Hold left grip, then press left menu | Back / View |
+
+Bindings are suggested for Meta Touch, Valve Index (X / Y are the left A / B, the trackpads pressed hard are Start and Back), Windows Mixed Reality and Vive wands (basic). SteamVR lets you rebind them for the game. The game's rumble goes to the controllers. Clicking the left stick opens the mod menu, as with a pad.
+
+In play the buttons are laid out differently by default: A jumps, B swings the sword, X shoots, Y dodges or slides (Shift), the left grip drinks a potion (Q), the right grip slides too, the left trigger warps and the right trigger guards. Menus keep the pad layout (B goes back). Change it on the VR CONTROLS tab of the mod menu, or under `[Controls]` in `LostCrownVR\LostCrownVR.ini`: each VR button names the pad button whose job it does in play (for example `B=X`).
+
+The game's button prompts show pad buttons for your VR layout (the button you press for each action). `PadPrompts=0` under `[VR]` shows keyboard keys instead.
+
+`Controllers=2` instead adds them to the game as a pad (experimental: the game reads it badly). To turn this off, set `Controllers=0` under `[VR]` in `LostCrownVR\LostCrownVR.ini`. The log lines starting with `CONTROLLERS` show what was found.
 
 ## Game settings
 

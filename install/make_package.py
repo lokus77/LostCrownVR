@@ -40,7 +40,10 @@ os.makedirs(lic)
 shutil.copy2(os.path.join(MOD, "LICENSE"), os.path.join(lic, "LostCrownVR-LICENSE.txt"))
 shutil.copy2(os.path.join(DEPS, "openxr_loader_1.1.65", "share", "doc", "openxr", "LICENSE"), os.path.join(lic, "OpenXR-loader-LICENSE.txt"))
 shutil.copy2(os.path.join(DEPS, "minhook", "LICENSE.txt"), os.path.join(lic, "MinHook-LICENSE.txt"))
-shutil.copy2(os.path.join(DEPS, "imgui", "imgui-1.93.0", "LICENSE.txt"), os.path.join(lic, "DearImGui-LICENSE.txt"))
+imgui = os.path.join(DEPS, "imgui", "imgui-1.93.0")
+if not os.path.isdir(imgui):
+    imgui = os.path.join(DEPS, "imgui-1.93.0")  # the CMakeLists default
+shutil.copy2(os.path.join(imgui, "LICENSE.txt"), os.path.join(lic, "DearImGui-LICENSE.txt"))
 shutil.copy2(os.path.join(DEPS, "fonts", "jost", "OFL.txt"), os.path.join(lic, "Jost-OFL.txt"))
 
 zip_path = os.path.join(BUILD, "package", "%s-%s.zip" % (NAME, version))

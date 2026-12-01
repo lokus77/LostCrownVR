@@ -1,8 +1,11 @@
 // Mod menu (Phase 1 rows only), included by LostCrownVRNative.cpp. Runs on the game's main thread; the XR thread draws
-// the snapshot (xr\MenuDraw.cpp). Opens with both sticks held 0.5 s on an Xbox pad, or Insert. While it is open the
+// the snapshot (xr\MenuDraw.cpp). Opens and closes with a click of the left stick (L3), or Insert. While it is open the
 // game is paused (time scale 0) and its Unity Input System actions are switched off, so it gets no pad or keyboard
 // input; they come back once every key and button has been released after closing (AI Limit VR's way).
 // From Ori WotW VR's and AI Limit VR's menus (same author, MIT).
+
+// VR CONTROLS tab: VrKeys.inc comes later in the same file.
+namespace vrkeys { static int PlayRole(int i); static void SetPlayRole(int i, int j); static void RoleText(int j, char* out, size_t n); static void ResetRemap(); static int RoleCount(); }
 
 namespace menu {
 
@@ -12,9 +15,10 @@ struct Tab { const char* name; std::vector<Row> rows; };
 static std::vector<Tab> g_tabs;
 static bool g_open = false, g_block = false;
 static int g_tab = 0, g_row = 0;
-static int g_rowPerTab[3] = {0, 0, 0};
-static double g_bothSticksSince = -1;
-static bool g_comboUsed = false;
+static int g_rowPerTab[4] = {0, 0, 0, 0};
+static const char* const kCtlRows[8] = {"A button", "B button", "X button", "Y button", "Left grip", "Right grip", "Left trigger", "Right trigger"};
+static int CtlRow(const std::string& l) { for (int i = 0; i < 8; i++) if (l == kCtlRows[i]) return i; return -1; }
+static bool g_prevL3 = false;
 static bool g_lastKeyboard = false;
 static uint32_t g_padReads = 0;
 static int g_labKey = 0; static double g_labKeyUntil = 0;  // lab: a key held for 0.15 s by command
@@ -45,7 +49,9 @@ static void Build() {
     g_tabs = {
         {"STAGE", {{"Stage distance", Value}, {"Stage size", Value}, {"Depth", Value}, {"Pop-out", Value}, {"Edge match", Value}, {"Recenter", Button}}},
         {"PICTURE", {{"Resolution", Value}, {"Sharpen", Value}, {"Picture", Value}, {"Surround", Value}}},
-        {"MENU", {{"Menu size", Value}, {"Menu height", Value}, {"Menu distance", Value}, {"Reset to defaults", Button}, {"Close", Button}}},
+        {"VR CONTROLS", {{"A button", Value}, {"B button", Value}, {"X button", Value}, {"Y button", Value}, {"Left grip", Value}, {"Right grip", Value},
+                         {"Left trigger", Value}, {"Right trigger", Value}}},
+        {"MENU", {{"Menu size", Value}, {"Menu height", Value}, {"Menu distance", Value}, {"Language", Value}, {"Reset to defaults", Button}, {"Close", Button}}},
     };
 }
 
@@ -53,6 +59,29 @@ static int NextEyeWidth() {
     float span = g_set.tanSpan > 0.5f ? g_set.tanSpan : 2.2f;
     int w = ((int)(lcxr::RecommendedWidth() * (g_set.stageWidth / g_set.stageDistance) / span * g_set.resolution + 8) / 16) * 16;
     return w < 640 ? 640 : w > 8192 ? 8192 : w;
+}
+
+// ---------------------------------------------------------------- language
+// The menu speaks English or Spanish ([Menu] Language, 0 / 1; the first start follows Windows' display language).
+// Rows and tabs keep their English names inside the code; only what is shown is translated.
+static bool Es() { return g_set.lang == 1; }
+static const char* Tr(const char* en) {
+    if (!Es()) return en;
+    static const struct { const char* en; const char* es; } t[] = {
+        {"STAGE", "ESCENARIO"}, {"PICTURE", "IMAGEN"}, {"VR CONTROLS", "CONTROLES VR"}, {"MENU", "MENÚ"},
+        {"Stage distance", "Distancia del escenario"}, {"Stage size", "Tamaño del escenario"}, {"Depth", "Profundidad"},
+        {"Pop-out", "Relieve hacia ti"}, {"Edge match", "Ajuste de bordes"}, {"Recenter", "Recentrar"},
+        {"Resolution", "Resolución"}, {"Sharpen", "Nitidez"}, {"Picture", "Imagen"}, {"Surround", "Alrededor"},
+        {"A button", "Botón A"}, {"B button", "Botón B"}, {"X button", "Botón X"}, {"Y button", "Botón Y"},
+        {"Left grip", "Grip izquierdo"}, {"Right grip", "Grip derecho"}, {"Left trigger", "Gatillo izquierdo"}, {"Right trigger", "Gatillo derecho"},
+        {"Menu size", "Tamaño del menú"}, {"Menu height", "Altura del menú"}, {"Menu distance", "Distancia del menú"},
+        {"Language", "Idioma"}, {"Reset to defaults", "Valores por defecto"}, {"Close", "Cerrar"},
+        {"On", "Sí"}, {"Off", "No"}, {"Black", "Negro"}, {"Green", "Verde"}, {"Transparent", "Transparente"},
+        {"Transparent (not offered, black)", "Transparente (no disponible: negro)"},
+        {"Steady", "Fija"}, {"Floating Panel", "Panel flotante"}, {"Auto", "Auto"},
+    };
+    for (auto& e : t) if (!strcmp(en, e.en)) return e.es;
+    return en;
 }
 
 static const char* SurroundName(int s) { return s == 1 ? "Green" : s == 2 ? (lcxr::GetState() == lcxr::Running && !lcxr::CanSeeThrough() ? "Transparent (not offered, black)" : "Transparent") : "Black"; }
@@ -63,21 +92,23 @@ static void ValueText(const std::string& l, char* out, size_t n) {
     else if (l == "Stage size") sprintf_s(out, n, "%.2f m", g_set.stageWidth);
     else if (l == "Depth") sprintf_s(out, n, "%d%%", (int)lroundf(g_set.depth * 100));
     else if (l == "Resolution") sprintf_s(out, n, "%d%%", (int)lroundf(g_set.resolution * 100));
-    else if (l == "Surround") strcpy_s(out, n, SurroundName(g_set.surround));
+    else if (l == "Surround") strcpy_s(out, n, Tr(SurroundName(g_set.surround)));
     else if (l == "Pop-out") sprintf_s(out, n, "%d%%", (int)lroundf(g_set.popOut * 100));
     else if (l == "Sharpen") sprintf_s(out, n, "%d%%", (int)lroundf(g_set.sharpen * 100));
-    else if (l == "Edge match") strcpy_s(out, n, g_set.edgeMask ? "On" : "Off");
+    else if (l == "Edge match") strcpy_s(out, n, Tr(g_set.edgeMask ? "On" : "Off"));
     else if (l == "Picture") {
-        if (g_set.picture == 0 && lcxr::LayerInUse() >= 0) sprintf_s(out, n, "Auto (%s)", lcxr::LayerInUse() == 1 ? "Steady" : "Floating Panel");
-        else strcpy_s(out, n, PictureName(g_set.picture));
+        if (g_set.picture == 0 && lcxr::LayerInUse() >= 0) sprintf_s(out, n, "Auto (%s)", Tr(lcxr::LayerInUse() == 1 ? "Steady" : "Floating Panel"));
+        else strcpy_s(out, n, Tr(PictureName(g_set.picture)));
     }
     else if (l == "Menu size") sprintf_s(out, n, "%d%%", (int)lroundf(g_set.menuSize * 100));
     else if (l == "Menu height") sprintf_s(out, n, "%+.2f m", g_set.menuHeight);
     else if (l == "Menu distance") sprintf_s(out, n, "%.2f m", g_set.menuDistance);
+    else if (CtlRow(l) >= 0) ::vrkeys::RoleText(::vrkeys::PlayRole(CtlRow(l)), out, n);
+    else if (l == "Language") strcpy_s(out, n, Es() ? "Español" : "English");
     else out[0] = 0;
 }
 
-static void Tip(const std::string& l, char* out, size_t n) {
+static void TipEn(const std::string& l, char* out, size_t n) {
     if (l == "Stage distance") strcpy_s(out, n, "How far away the stage floats. Closer fills more of your view. The game's HUD sits on the stage and moves with it.");
     else if (l == "Stage size") strcpy_s(out, n, "How wide the stage is, in metres. Bigger fills more of your view.");
     else if (l == "Depth") strcpy_s(out, n, "How strong the 3D is. Higher makes the world feel deeper and smaller. If far backgrounds strain your eyes, lower it or raise Pop-out.");
@@ -98,10 +129,44 @@ static void Tip(const std::string& l, char* out, size_t n) {
     else if (l == "Menu size") strcpy_s(out, n, "Makes this menu bigger or smaller. The stage does not change.");
     else if (l == "Menu height") strcpy_s(out, n, "Moves this menu up or down from eye height. 0 is eye height.");
     else if (l == "Menu distance") strcpy_s(out, n, "How far this menu floats in front of you. The stage does not move.");
-    else if (l == "Reset to defaults") strcpy_s(out, n, "Puts every setting on all three tabs back to how it started.");
-    else if (l == "Close") strcpy_s(out, n, "Closes this menu and goes back to the game. Holding both sticks or pressing Insert also opens and closes it.");
+    else if (l == "Reset to defaults") strcpy_s(out, n, "Puts every setting on all tabs back to how it started, VR controls included.");
+    else if (CtlRow(l) >= 0) sprintf_s(out, n, "What the VR %s does while you play. Left and right pick another job. Menus keep the usual layout (A selects, B goes back).%s",
+                                     kCtlRows[CtlRow(l)], g_set.controllers == 1 ? "" : " Only used with [VR] Controllers=1 (keys) in LostCrownVR.ini.");
+    else if (l == "Close") strcpy_s(out, n, "Closes this menu and goes back to the game. A click of the left stick or Insert also opens and closes it.");
+    else if (l == "Language") strcpy_s(out, n, "The language of this menu: English or Spanish.");
     else out[0] = 0;
 }
+
+static void TipEs(const std::string& l, char* out, size_t n) {
+    if (l == "Stage distance") strcpy_s(out, n, "A qué distancia flota el escenario. Más cerca ocupa más de tu vista. El HUD del juego va sobre el escenario.");
+    else if (l == "Stage size") strcpy_s(out, n, "El ancho del escenario, en metros. Más grande ocupa más de tu vista.");
+    else if (l == "Depth") strcpy_s(out, n, "La fuerza del 3D. Más alto hace el mundo más profundo y más pequeño. Si los fondos lejanos cansan la vista, bájalo o sube el relieve.");
+    else if (l == "Edge match") strcpy_s(out, n, g_set.edgeMask ? "Sí: en los bordes izquierdo y derecho del escenario los dos ojos terminan en la misma parte del mundo. Lo que solo vería un ojo se oculta."
+                                                              : "No: en los bordes del escenario un ojo ve un poco más del mundo que el otro.");
+    else if (l == "Recenter") strcpy_s(out, n, "Pone el escenario y este menú justo delante de donde miras. El recentrado de tu visor hace lo mismo.");
+    else if (l == "Resolution") {
+        int nw = NextEyeWidth();
+        sprintf_s(out, n, "Nitidez de la imagen del juego. 100%% iguala la densidad de píxeles del visor. Ahora: %dx%d. Al volver a abrir el juego: %dx%d.",
+                  g_eyeW, g_eyeH, nw, ((int)(nw * (float)g_hudH / g_hudW) + 1) & ~1);
+    }
+    else if (l == "Surround") strcpy_s(out, n, lcxr::GetState() == lcxr::Running && !lcxr::CanSeeThrough()
+        ? "Lo que ves alrededor del escenario. Negro es el aspecto original. Verde es para el passthrough por croma de Virtual Desktop. Tu software no ofrece Transparente: se ve negro."
+        : "Lo que ves alrededor del escenario. Negro es el aspecto original. Verde es para el passthrough por croma de Virtual Desktop. Transparente muestra tu habitación.");
+    else if (l == "Pop-out") strcpy_s(out, n, "Acerca al Príncipe y más parte de la escena hacia ti, y suaviza los fondos lejanos. 0% deja al Príncipe sobre el escenario.");
+    else if (l == "Sharpen") strcpy_s(out, n, "Bordes más nítidos. Demasiado alto se ve áspero. 0% lo desactiva.");
+    else if (l == "Picture") sprintf_s(out, n, "Auto elige según tu software: Fija en Virtual Desktop, Panel flotante en los demás. Fija dibuja el escenario en la vista de cada ojo y no se mueve. Panel flotante puede verse algo más nítido.%s%s%s",
+                  lcxr::RuntimeName()[0] ? " Detectado: " : "", lcxr::RuntimeName(), lcxr::RuntimeName()[0] ? "." : "");
+    else if (l == "Menu size") strcpy_s(out, n, "Hace este menú más grande o más pequeño. El escenario no cambia.");
+    else if (l == "Menu height") strcpy_s(out, n, "Sube o baja este menú desde la altura de los ojos. 0 es la altura de los ojos.");
+    else if (l == "Menu distance") strcpy_s(out, n, "A qué distancia flota este menú. El escenario no se mueve.");
+    else if (l == "Language") strcpy_s(out, n, "El idioma de este menú: inglés o español.");
+    else if (l == "Reset to defaults") strcpy_s(out, n, "Devuelve todos los ajustes de todas las pestañas a sus valores iniciales, controles VR incluidos.");
+    else if (l == "Close") strcpy_s(out, n, "Cierra este menú y vuelve al juego. Un clic en el stick izquierdo o Insert también lo abre y lo cierra.");
+    else if (CtlRow(l) >= 0) sprintf_s(out, n, "Lo que hace el %s del mando VR mientras juegas. Izquierda y derecha eligen otra acción. Los menús mantienen la distribución normal (A acepta, B vuelve).%s",
+                                     Tr(kCtlRows[CtlRow(l)]), g_set.controllers == 1 ? "" : " Solo se usa con [VR] Controllers=1 (teclas) en LostCrownVR.ini.");
+    else out[0] = 0;
+}
+static void Tip(const std::string& l, char* out, size_t n) { if (Es()) TipEs(l, out, n); else TipEn(l, out, n); }
 
 static float Clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static bool SetF(float& f, float v, float lo, float hi) { v = Clamp(roundf(v * 100) / 100, lo, hi); if (fabsf(v - f) < 0.0001f) return false; f = v; return true; }
@@ -123,6 +188,8 @@ static bool Change(const std::string& l, int d) {
     else if (l == "Menu size") c = SetF(g_set.menuSize, g_set.menuSize + d * 0.05f, 0.6f, 1.4f);
     else if (l == "Menu height") c = SetF(g_set.menuHeight, g_set.menuHeight + d * 0.05f, -0.6f, 0.6f);
     else if (l == "Menu distance") c = SetF(g_set.menuDistance, g_set.menuDistance + d * 0.05f, 0.3f, 2.f);
+    else if (l == "Language") { g_set.lang = g_set.lang == 1 ? 0 : 1; c = true; }
+    else if (CtlRow(l) >= 0) { int i = CtlRow(l), n = ::vrkeys::RoleCount(); ::vrkeys::SetPlayRole(i, (::vrkeys::PlayRole(i) + n + d) % n); return true; }
     if (c) { SaveSettings(); LogSettings(l.c_str()); }
     return c;
 }
@@ -132,8 +199,8 @@ static void Press(const std::string& l) {
     else if (l == "Reset to defaults") {
         Settings keep = g_set;
         g_set = kDefaults;
-        g_set.tanSpan = keep.tanSpan; g_set.labCommands = keep.labCommands;
-        SaveSettings(); lcxr::SetStage({g_set.stageWidth, g_set.stageDistance}); lcxr::SetPicture(g_set.picture); lcxr::SetSharpen(g_set.sharpen); lcxr::SetEdgeFade(g_set.edgeFade); lcxr::SetSurround(g_set.surround); LogSettings("reset to defaults");
+        g_set.tanSpan = keep.tanSpan; g_set.labCommands = keep.labCommands; g_set.controllers = keep.controllers; g_set.lang = keep.lang;
+        SaveSettings(); ::vrkeys::ResetRemap(); lcxr::SetStage({g_set.stageWidth, g_set.stageDistance}); lcxr::SetPicture(g_set.picture); lcxr::SetSharpen(g_set.sharpen); lcxr::SetEdgeFade(g_set.edgeFade); lcxr::SetSurround(g_set.surround); LogSettings("reset to defaults");
     }
     else if (l == "Close") SetOpen(false, "Close row");
 }
@@ -143,20 +210,25 @@ static void Snapshot() {
     s.visible = g_open;
     s.problem = lcxr::GetState() == lcxr::Failed;
     s.tabCount = (int)g_tabs.size(); s.tab = g_tab;
-    for (int i = 0; i < s.tabCount; i++) strcpy_s(s.tabs[i], g_tabs[i].name);
+    for (int i = 0; i < s.tabCount; i++) strcpy_s(s.tabs[i], Tr(g_tabs[i].name));
+    strcpy_s(s.title, s.problem ? (Es() ? "VR NO SE INICIÓ" : "VR DID NOT START") : (Es() ? "AJUSTES VR" : "VR SETTINGS"));
     const Tab& t = g_tabs[g_tab];
     s.rowCount = (int)t.rows.size(); s.row = g_row;
     for (int i = 0; i < s.rowCount; i++) {
-        strcpy_s(s.rows[i].label, t.rows[i].label);
+        strcpy_s(s.rows[i].label, Tr(t.rows[i].label));
         ValueText(t.rows[i].label, s.rows[i].value, sizeof s.rows[i].value);
         s.rows[i].button = t.rows[i].kind == Button;
     }
-    if (s.problem) sprintf_s(s.explain, "OpenXR error %d. Check that your headset software (SteamVR, Virtual Desktop) is running and set as the OpenXR runtime, then start the game again. The log LostCrownVR.log in the game folder has the details.", lcxr::LastError());
+    if (s.problem && Es()) sprintf_s(s.explain, "Error de OpenXR %d. Comprueba que el software de tu visor (SteamVR, Virtual Desktop) está abierto y elegido como runtime de OpenXR, y vuelve a abrir el juego. El registro LostCrownVR.log de la carpeta del juego tiene los detalles.", lcxr::LastError());
+    else if (s.problem) sprintf_s(s.explain, "OpenXR error %d. Check that your headset software (SteamVR, Virtual Desktop) is running and set as the OpenXR runtime, then start the game again. The log LostCrownVR.log in the game folder has the details.", lcxr::LastError());
     else Tip(t.rows[g_row].label, s.explain, sizeof s.explain);
-    strcpy_s(s.hint, g_lastKeyboard ? "Page Up Down: tabs     Arrow keys: choose and change     Enter: select     Insert or Esc: close"
-                                    : "LB RB: tabs     Up Down: choose     Left Right: change     A: select     B: close");
+    if (Es()) strcpy_s(s.hint, g_lastKeyboard ? "Re Pág / Av Pág: pestañas     Flechas: elegir y cambiar     Intro: aceptar     Insert o Esc: cerrar"
+                                             : "LB RB: pestañas     Arriba Abajo: elegir     Izquierda Derecha: cambiar     A: aceptar     B: cerrar");
+    else strcpy_s(s.hint, g_lastKeyboard ? "Page Up Down: tabs     Arrow keys: choose and change     Enter: select     Insert or Esc: close"
+                                         : "LB RB: tabs     Up Down: choose     Left Right: change     A: select     B: close");
     lcxr::Views v; lcxr::GetViews(&v);
-    sprintf_s(s.readout, "Headset %.0f Hz  \xC2\xB7  eye %d x %d  \xC2\xB7  headset asks %d wide  \xC2\xB7  %s",
+    sprintf_s(s.readout, Es() ? "Visor %.0f Hz  \xC2\xB7  ojo %d x %d  \xC2\xB7  el visor pide %d de ancho  \xC2\xB7  %s"
+                              : "Headset %.0f Hz  \xC2\xB7  eye %d x %d  \xC2\xB7  headset asks %d wide  \xC2\xB7  %s",
               v.periodSec > 0 ? 1.0 / v.periodSec : 0.0, g_eyeW, g_eyeH, lcxr::RecommendedWidth(), lcxr::RuntimeName()[0] ? lcxr::RuntimeName() : "no OpenXR");
     sprintf_s(s.version, "Prince of Persia VR %s (build %d)", MOD_VERSION, MOD_BUILD);
     s.size = g_set.menuSize; s.height = g_set.menuHeight; s.distance = g_set.menuDistance;
@@ -216,9 +288,10 @@ static void Update(double now) {
     uint16_t b = 0; int16_t lx = 0, ly = 0;
     ReadPad(b, lx, ly);
     bool ins = (kb || g_labKey) && Key(VK_INSERT);
-    bool both = (b & PadL3) && (b & PadR3);
-    if (both) { if (g_bothSticksSince < 0) g_bothSticksSince = now; if (!g_comboUsed && now - g_bothSticksSince > 0.5) { g_comboUsed = true; g_lastKeyboard = false; SetOpen(!g_open, "both sticks"); } }
-    else { g_bothSticksSince = -1; g_comboUsed = false; }
+    // A left stick click opens and closes the menu (the player's choice, 2026-12-01; it was both sticks held 0.5 s).
+    bool l3 = (b & PadL3) != 0;
+    if (l3 && !g_prevL3) { g_lastKeyboard = false; SetOpen(!g_open, "left stick click"); }
+    g_prevL3 = l3;
     if (ins && !g_prevIns) { g_lastKeyboard = true; SetOpen(!g_open, "Insert"); }
     g_prevIns = ins;
     bool k = kb || g_labKey;

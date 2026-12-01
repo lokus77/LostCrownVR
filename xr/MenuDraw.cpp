@@ -152,7 +152,7 @@ ID3D11ShaderResourceView* DrawMenu(ID3D11Device* dev, ID3D11DeviceContext* ctx, 
                                 Col(0.14f, 0.05f, 0.18f, 0.97f), Col(0.08f, 0.03f, 0.14f, 0.97f));
     dl->AddRect(ImVec2(3, 3), ImVec2(kW - 3.0f, kH - 3.0f), Col(0.35f, 0.30f, 0.85f, 0.6f), 0, 0, 3.0f);
     // Title and version.
-    Text(dl, g_fTitle, 60, 20, m.problem ? Col(1, 0.5f, 0.4f, 1) : white, m.problem ? "VR DID NOT START" : "VR SETTINGS");
+    Text(dl, g_fTitle, 60, 20, m.problem ? Col(1, 0.5f, 0.4f, 1) : white, m.title);
     ImVec2 vs = g_fSmall->CalcTextSizeA(g_fSmall->LegacySize, FLT_MAX, 0, m.version);
     dl->AddText(g_fSmall, g_fSmall->LegacySize, ImVec2(kW - 50 - vs.x, 34), faint, m.version);
     // Tabs.
@@ -166,12 +166,13 @@ ID3D11ShaderResourceView* DrawMenu(ID3D11Device* dev, ID3D11DeviceContext* ctx, 
     dl->AddText(g_fSmall, g_fSmall->LegacySize, ImVec2(46, tabY + 8), faint, "LB");
     dl->AddText(g_fSmall, g_fSmall->LegacySize, ImVec2(kW - 46 - 26, tabY + 8), faint, "RB");
     // Rows.
-    float x0 = 180, x1 = kW - 180, ry = 205, step = 54;
+    bool compact = m.rowCount > 6;  // VR CONTROLS has 8 rows: closer together, explanation lower
+    float x0 = 180, x1 = kW - 180, ry = compact ? 200.0f : 205.0f, step = compact ? 44.0f : 54.0f;
     for (int i = 0; i < m.rowCount; i++) {
         bool on = i == m.row;
         ImVec2 ls = g_fText->CalcTextSizeA(g_fText->LegacySize, FLT_MAX, 0, m.rows[i].label);
         float yc = ry + ls.y * 0.5f;
-        if (on) slant(x0 - 40, x1 + 40, yc, 24, bar, true);
+        if (on) slant(x0 - 40, x1 + 40, yc, compact ? 20.0f : 24.0f, bar, true);
         dl->AddText(g_fText, g_fText->LegacySize, ImVec2(x0, ry), on ? white : dim, m.rows[i].label);
         if (m.rows[i].value[0]) {
             ImVec2 vz = g_fText->CalcTextSizeA(g_fText->LegacySize, FLT_MAX, 0, m.rows[i].value);
@@ -186,7 +187,7 @@ ID3D11ShaderResourceView* DrawMenu(ID3D11Device* dev, ID3D11DeviceContext* ctx, 
         ry += step;
     }
     // Explanation, then hints and readout.
-    centred(g_fSmall, kH - 250, white, m.explain, kW - 260.0f);
+    centred(g_fSmall, compact ? kH - 220.0f : kH - 250.0f, white, m.explain, kW - 260.0f);
     dl->AddRectFilled(ImVec2(0, kH - 132.0f), ImVec2((float)kW, kH - 130.0f), Col(0.35f, 0.30f, 0.85f, 0.5f));
     centred(g_fSmall, kH - 112, dim, m.hint);
     centred(g_fTiny, kH - 70, faint, m.readout);

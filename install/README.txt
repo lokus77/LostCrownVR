@@ -1,12 +1,12 @@
 Prince of Persia: The Lost Crown VR
 VR mod for Prince of Persia: The Lost Crown (Steam).
-Native stereo 3D, played with a gamepad, as a diorama floating in front of you.
+Native stereo 3D, played with a gamepad or your VR controllers, as a diorama floating in front of you.
 This mod is free. If you enjoy it, you can buy me a coffee: https://buymeacoffee.com/scubasteve2365
 
 You need
 - The game on Steam, with your Ubisoft account signed in (the game needs it).
 - A PC VR headset with an OpenXR runtime. Tested: SteamVR on a Pimax Dream Air (set SteamVR as your OpenXR runtime in SteamVR's settings).
-- A gamepad (Xbox type).
+- A gamepad (Xbox type), or your VR controllers (see VR controllers below).
 
 Install
 1. Unzip this folder anywhere.
@@ -19,7 +19,7 @@ Play
 3. Load a save. A stage floats in front of you, with the game's HUD on it.
 
 Settings
-Hold both sticks in for half a second to open the VR settings menu, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch between the Stage, Picture and Menu tabs. Up and down choose a setting, left and right change it, A (Enter) selects, B (Esc) closes. Every row explains itself at the bottom of the menu.
+Click the left stick to open or close the VR settings menu, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch between the Stage, Picture, VR controls and Menu tabs. Up and down choose a setting, left and right change it, A (Enter) selects, B (Esc) closes. Every row explains itself at the bottom of the menu.
 Stage
 - Stage distance and Stage size: where the stage floats and how big it is.
 - Depth: how strong the 3D is. Higher makes the world feel deeper and smaller. If far backgrounds strain your eyes, lower it or raise Pop-out.
@@ -32,7 +32,20 @@ Picture
 - Picture: Auto picks for your headset software: Steady on Virtual Desktop, Floating Panel on everything else. Steady draws the stage into each eye's view; Floating Panel can look a little sharper.
 - Surround: what you see around the stage. Black, Green (for Virtual Desktop's chroma-key passthrough) or Transparent (your room, where the headset software offers it).
 Menu
-- Menu size, Menu height, Menu distance, Reset to defaults, Close.
+- Menu size, Menu height, Menu distance, Language (English or Spanish), Reset to defaults, Close.
+
+VR controllers
+Your VR controllers work like a pad. The mod presses the keyboard keys and mouse buttons the game binds to each pad button (its own bindings, read while it runs), and only while the game window has the focus. Menus keep the pad layout: A selects, B goes back. In play, by default:
+- A: jump
+- B: sword
+- X: shoot
+- Y and right grip: dodge / slide (Shift)
+- Left grip: potion (Q)
+- Left trigger: warp
+- Right trigger: guard
+- Left stick: move. Right stick: camera. Left stick click: VR settings menu.
+Change what each button does on the VR controls tab of the menu (saved under [Controls] in LostCrownVR\LostCrownVR.ini). The game's button prompts show pad buttons for your VR layout (the button you press for each action); [VR] PadPrompts=0 in the ini shows keyboard keys instead.
+[VR] Controllers=0 in the ini turns the VR controllers off. A real pad keeps working either way.
 
 While VR runs the mod turns off the game's VSync and frame limit (it paces the game to your headset), and the screen effects that look wrong in VR: bloom, vignette, chromatic aberration, depth of field, motion blur, film grain and screen-space shading. Cutscenes keep their 3D depth on what the cutscene camera looks at. Menus such as the pause and character screens show flat on the stage.
 
@@ -46,11 +59,11 @@ Performance tips
 Good to know
 - The game needs your Ubisoft account signed in. The mod blocks the game's own web requests that go through the game's code, but Ubisoft Connect's own connection is outside the game and is not touched. Don't use online features with the mod.
 - The mod's 3D is made for the game's side-on view. Some cutscene camera moves can still change the sense of scale for a moment.
-- No motion controls. A gamepad is required.
+- No motion controls: the VR controllers are used like a pad.
 - Settings are saved in LostCrownVR\LostCrownVR.ini in the game folder. Please attach LostCrownVR.log (in the game folder) when you report a problem.
 
 If something goes wrong
-- The game stays flat: open the menu (both sticks or Insert). If VR did not start, it says why. Check your OpenXR runtime is set. If no runtime is set and SteamVR is installed, the mod uses SteamVR. Then look in LostCrownVR.log in the game folder.
+- The game stays flat: open the menu (left stick click or Insert). If VR did not start, it says why. Check your OpenXR runtime is set. If no runtime is set and SteamVR is installed, the mod uses SteamVR. Then look in LostCrownVR.log in the game folder.
 - The game window on your monitor stays black or frozen while VR runs: that is normal, the picture goes to the headset.
 - The game does not start and nothing appears: Ubisoft Connect sometimes stops while starting the game (its log says "Cannot switch modes after logging in"). This is Ubisoft's launcher, not the mod. Wait a minute and start the game again.
 - Windows warns about the bat file: the mod is not signed, so Windows may ask you to confirm. The bat is plain text; read it first if you like.

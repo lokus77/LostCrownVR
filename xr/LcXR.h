@@ -67,6 +67,21 @@ struct Stats {
 };
 void TakeStats(Stats* out);         // returns counters since the last call and resets them
 
+// ------------------------------------------------------------------------------------------------ VR controllers as a pad
+// The headset's hand controllers are read through OpenXR actions on the XR thread and handed to the game as an Xbox pad
+// (native\VrPad.inc hooks XInput). Buttons use XInput's bit values.
+struct Pad {
+    bool active = false;        // the session is focused and at least one controller is bound
+    uint16_t buttons = 0;
+    uint8_t lt = 0, rt = 0;
+    int16_t lx = 0, ly = 0, rx = 0, ry = 0;
+};
+void SetControllers(bool on);       // before Start(); off: no actions are made, the pad never shows
+bool ControllersOn();
+bool GetPad(Pad* out);              // false while no controller has ever been seen; out is neutral when inactive
+void SetRumble(float low, float high);
+void PadStats(uint32_t* syncs, int* lastResult);  // xrSyncActions calls since the last call, and its last result  // 0..1, the pad's left (low frequency) and right (high frequency) motor
+
 }  // namespace lcxr
 
 // ------------------------------------------------------------------------------------------------ mod menu panel
@@ -85,6 +100,7 @@ struct MenuSnapshot {
     char hint[160] = "";
     char readout[200] = "";
     char version[48] = "";
+    char title[48] = "VR SETTINGS";  // in the menu's language
     float size = 1.0f, height = 0.0f, distance = 0.8f;   // placement: scale, metres up from eye height, metres away
     bool external = false;      // build 10: the game draws the menu (its own fonts and sprites) into ExternalMenuShare()
 };

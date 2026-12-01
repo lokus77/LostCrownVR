@@ -21,7 +21,7 @@ target_include_directories(LostCrownVRNative PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/b
 target_compile_definitions(LostCrownVRNative PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(LostCrownVRNative PRIVATE minhook d3d11 dxgi winmm)
 set_target_properties(LostCrownVRNative PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${OUT}")
-target_compile_options(LostCrownVRNative PRIVATE /Zi)
+target_compile_options(LostCrownVRNative PRIVATE /Zi /utf-8)
 target_link_options(LostCrownVRNative PRIVATE /DEBUG /OPT:REF /OPT:ICF /MAP)
 add_custom_command(TARGET LostCrownVRNative POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${OPENXR_DIR}/x64/bin/openxr_loader.dll" "${OUT}/openxr_loader.dll"

@@ -192,7 +192,7 @@ static void Update(lcxr::MenuSnapshot& s) {
     if (!g_ok || !lcxr::ExternalMenuShare()) return;  // the XR side makes the shared texture the first time it shows the menu
     if (!g_visible) { SetIB(mBehSetEnabled, g_cam, true); g_visible = true; }
     s.external = true;
-    SetText(g_title, s.problem ? "VR DID NOT START" : "VR SETTINGS");
+    SetText(g_title, s.title);
     SetText(g_version, s.version);
     float tabY = 116, gap = 330;
     for (int i = 0; i < 6; i++) {
@@ -204,7 +204,10 @@ static void Update(lcxr::MenuSnapshot& s) {
         Colour(g_tabs[i], i == s.tab ? Color{0.96f, 0.96f, 1, 1} : Color{0.55f, 0.55f, 0.68f, 1});
         if (i == s.tab) Place(g_tabHi, cx - 140, tabY - 2, 280, 52);
     }
-    float x0 = 180, x1 = kW - 180, ry = 205, step = 54;
+    // More than 6 rows (VR CONTROLS has 8): rows closer together and the explanation lower, so they do not overlap.
+    bool compact = s.rowCount > 6;
+    float x0 = 180, x1 = kW - 180, ry = compact ? 200.0f : 205.0f, step = compact ? 44.0f : 54.0f, hiH = compact ? 44.0f : 52.0f;
+    Place(g_explain, 130, compact ? kH - 222.0f : kH - 252.0f, kW - 260, compact ? 90.0f : 120.0f);
     for (int i = 0; i < 8; i++) {
         bool show = i < s.rowCount;
         SetActive(g_rowLab[i], show); SetActive(g_rowVal[i], show);
@@ -217,7 +220,7 @@ static void Update(lcxr::MenuSnapshot& s) {
         Place(g_rowVal[i], vr - 500, ry + i * step, 500, 50);
         SetText(g_rowVal[i], s.rows[i].value);
         Colour(g_rowVal[i], on ? Color{0.96f, 0.96f, 1, 1} : Color{0.55f, 0.62f, 1.0f, 1});
-        if (on) Place(g_rowHi, x0 - 60, ry + i * step - 2, (x1 - x0) + 120, 52);
+        if (on) Place(g_rowHi, x0 - 60, ry + i * step - 2, (x1 - x0) + 120, hiH);
     }
     bool arrows = s.row < s.rowCount && !s.rows[s.row].button && s.rows[s.row].value[0];
     SetActive(g_arrL, arrows); SetActive(g_arrR, arrows);

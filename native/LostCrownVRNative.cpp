@@ -75,6 +75,9 @@ struct Settings {
     // edges, for foreground in front of the stage (Cuphead VR's case). In the prologue, at the stage edges the right eye
     // saw 46 px of 3888 more on the left and the left eye more on the right: background, behind the plane.
     float edgeDepth = 2.0f;
+    int lang = 0;               // [Menu] Language: the mod menu in 0 English, 1 Spanish (first start: Windows' display language)
+    int padPrompts = 1;         // [VR] PadPrompts: with the VR controllers (keys), the game shows pad buttons in its prompts
+    int controllers = 1;        // [VR] Controllers: VR hand controllers. 1 press the game's keys (VrKeys.inc), 2 a pad in the Input System (VrPad.inc, experimental), 0 off
 };
 static const Settings kDefaults;
 static Settings g_set;
@@ -107,6 +110,10 @@ static void LoadSettings() {
     g_set.edgeFade = 0;  // the fade is no longer a setting
     g_set.edgeMask = (int)IniF(L"Stage", L"EdgeMask", 1);
     g_set.edgeDepth = IniF(L"Stage", L"EdgeDepth", 2.0f);
+    g_set.controllers = (int)IniF(L"VR", L"Controllers", 1);
+    g_set.padPrompts = (int)IniF(L"VR", L"PadPrompts", 1);
+    g_set.lang = (int)IniF(L"Menu", L"Language", -1);
+    if (g_set.lang < 0 || g_set.lang > 1) g_set.lang = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH ? 1 : 0;
 }
 static void SaveSettings() {
     IniW(L"Stage", L"Width", g_set.stageWidth); IniW(L"Stage", L"Distance", g_set.stageDistance); IniW(L"Stage", L"Depth", g_set.depth);
@@ -114,6 +121,7 @@ static void SaveSettings() {
     IniW(L"Menu", L"Size", g_set.menuSize); IniW(L"Menu", L"Height", g_set.menuHeight); IniW(L"Menu", L"Distance", g_set.menuDistance);
     IniW(L"Stage", L"CutscenePlane", (float)g_set.planeSource); IniW(L"Stage", L"CutsceneDepth", g_set.cutsceneDepth); IniW(L"Stage", L"PlaneSmoothing", g_set.smoothSec);
     IniW(L"Stage", L"EdgeMask", (float)g_set.edgeMask); IniW(L"Stage", L"EdgeDepth", g_set.edgeDepth);
+    IniW(L"VR", L"Controllers", (float)g_set.controllers); IniW(L"VR", L"PadPrompts", (float)g_set.padPrompts); IniW(L"Menu", L"Language", (float)g_set.lang);
 }
 
 // ---------------------------------------------------------------- il2cpp
@@ -420,6 +428,9 @@ static float g_gameplayDist = 0, g_smoothDist = 0;
 
 #include "MenuUI.inc"
 #include "Menu.inc"
+#include "VrPad.inc"
+#include "VrKeys.inc"
+namespace prompts { static void Update(); }  // the game's button prompts, further down
 
 // ---------------------------------------------------------------- the game's pacing: VSync, frame limit, physics step
 // The mod paces the game (its own cap at the headset rate): VSync and the frame limit off, checked every frame, since the
@@ -570,6 +581,13 @@ static void Periodic() {
     Log("XRSTAT state %d session %d focused %d, xr frames %u (no new image %u, layers sent %u), queued %u copied %u skipped busy %u no slot %u, copy max %.2f ms, xrWaitFrame avg %.2f max %.2f ms, xrEndFrame avg %.2f max %.2f ms, layer %d",
         lcxr::GetState(), v.sessionState, v.focused, s.xrFrames, s.xrNoNewImage, s.layersSent, s.queued, s.copied, s.skippedBusy, s.skippedNoSlots, s.copyMsMax,
         s.waitMsAvg, s.waitMsMax, s.endMsAvg, s.endMsMax, lcxr::LayerInUse());
+    {
+        lcxr::Pad vp; bool seen = lcxr::GetPad(&vp); uint32_t syncs = 0; int res = 0; lcxr::PadStats(&syncs, &res);
+        Log("CONTROLLERS seen %d active %d buttons %04X LT %u RT %u left %d,%d right %d,%d | xrSyncActions %u calls, last result %d | %u events to the game's pad (id %d)",
+            seen, vp.active, vp.buttons, vp.lt, vp.rt, vp.lx, vp.ly, vp.rx, vp.ry, syncs, res, vrpad::g_events, vrpad::g_deviceId);
+        vrpad::g_events = 0;
+        vrpad::LogTiming();
+    }
     Log("INPUT pad reads %u, menu open %d, blocking the game %d | EFFECTS %zu overrides held off (%u switches) | OFFLINE %u web requests blocked | EDGE trim %.4f of the width each side (match %d, frame depth %.2f)",
         menu::g_padReads, menu::g_open, menu::g_block, g_offComps.size(), g_effectsOff, g_webBlocked, g_edgeTrim, g_set.edgeMatch, g_set.edgeDepth);
     menu::g_padReads = 0; g_effectsOff = 0;
@@ -885,6 +903,10 @@ static void FrameStart(int frame) {
     g_lastFrameT = now;
     if (g_set.labCommands && (g_framesSeen % 15) == 0) PollCommands();
     menu::Update(now);
+    vrpad::Update();
+    vrkeys::Update(now);
+    prompts::Update();
+    if (g_framesSeen == 1800) vrpad::LogUse();
     Periodic();
     // VR starts once the game has drawn for a few seconds (title screen), so the window and its size are settled.
     if (!g_vrStarted && g_vrOn && g_gameCam) { if (g_vrAskedAt < 0) g_vrAskedAt = now; else if (now - g_vrAskedAt > 3) StartVr(); }
@@ -1054,6 +1076,7 @@ static volatile LONG g_exiting = 0;
 static void ShutdownForExit(const char* how) {
     if (InterlockedExchange(&g_exiting, 1)) return;
     Log("EXIT %s: shutting VR down", how);
+    vrkeys::ReleaseAll();
     g_vrOn = false;
     lcxr::Shutdown();
     MH_DisableHook(MH_ALL_HOOKS);
@@ -1062,8 +1085,9 @@ static void ShutdownForExit(const char* how) {
 static void WINAPI hkExitProcess(UINT code) { ShutdownForExit("ExitProcess"); oExitProcess(code); }
 typedef BOOL(WINAPI* TerminateProcess_t)(HANDLE, UINT);
 static TerminateProcess_t oTerminateProcess;
+static void LogExitStack(UINT code);
 static BOOL WINAPI hkTerminateProcess(HANDLE h, UINT code) {
-    if (h == GetCurrentProcess() || GetProcessId(h) == GetCurrentProcessId()) ShutdownForExit("TerminateProcess");
+    if (h == GetCurrentProcess() || GetProcessId(h) == GetCurrentProcessId()) { LogExitStack(code); ShutdownForExit("TerminateProcess"); }
     return oTerminateProcess(h, code);
 }
 static void HookExit() {
@@ -1101,6 +1125,160 @@ static bool Hook(MethodInfo* m, void* detour, void** orig, const char* name) {
     Log("HOOK %s %s (rva 0x%llX, section '%s')", name, (a == MH_OK && b == MH_OK) ? "in place" : "FAILED", (unsigned long long)rva, sec);
     return a == MH_OK && b == MH_OK;
 }
+
+// ---------------------------------------------------------------- exceptions the game would end on
+// The game's log handler ends the game (abort) on any exception logged through Debug.LogException, before Player.log
+// gets the text. Logger.LogException is hooked so the exception's text lands in this log first. Exceptions from the
+// Input System (the VR pad is a device the game did not expect) are written here and not passed on, so the game keeps
+// running; every other exception goes on to the game's handler as before.
+typedef void (*LogException_t)(Il2CppObject*, Il2CppObject*, Il2CppObject*, MethodInfo*);
+static LogException_t oLogException;
+static MethodInfo* mExToString;
+static uint32_t g_exSwallowed = 0;
+static std::string LongStr(Il2CppObject* so) {
+    if (!so) return "null";
+    Il2CppStr* st = (Il2CppStr*)so; std::string o;
+    for (int i = 0; i < st->len && i < 6000; i++) { wchar_t c = st->c[i]; o += c == '\n' ? '|' : c == '\r' ? ' ' : c < 128 ? (char)c : '?'; }
+    return o;
+}
+static void hkLogException(Il2CppObject* self, Il2CppObject* ex, Il2CppObject* ctx, MethodInfo* mi) {
+    std::string text = ex && mExToString ? LongStr(P<Il2CppObject* (*)(Il2CppObject*, MethodInfo*)>(mExToString)(ex, mExToString)) : "(no text)";
+    bool input = text.find("UnityEngine.InputSystem") != std::string::npos;
+    if (input && g_exSwallowed < 1000000) {
+        if (++g_exSwallowed <= 5 || (g_exSwallowed % 500) == 0) Log("EXCEPTION %u from the Input System, kept from the game's handler (it would end the game): %s", g_exSwallowed, text.c_str());
+        return;
+    }
+    Log("EXCEPTION passed to the game's handler (the game may end now): %s", text.c_str());
+    oLogException(self, ex, ctx, mi);
+}
+
+// The game sets up its Wwise output devices (pad speaker, haptics) from the pad in use when the player is ready:
+// PlayerInputDevice.GetMotionDeviceIdWindows throws NullReferenceException for the VR pad (it has no native device
+// behind it), and the game's log handler ends the game on it (headset test 2026-12-01). UpdateWwiseOutputDevices is
+// called through here; an IL2CPP exception from it is kept here, so OnPlayerReady carries on and the sound stays on
+// the default output.
+typedef void (*Void4_t)(void*, void*, void*, void*);
+static Void4_t oUpdateWwiseOut;
+static uint32_t g_wwiseCaught = 0;
+static bool CallWwiseOut(void* a, void* b, void* c, void* d) {
+    __try { oUpdateWwiseOut(a, b, c, d); return true; }
+    __except (GetExceptionCode() == 0xE06D7363 ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) { return false; }
+}
+static void hkUpdateWwiseOut(void* a, void* b, void* c, void* d) {
+    if (!CallWwiseOut(a, b, c, d) && (++g_wwiseCaught <= 5 || (g_wwiseCaught % 100) == 0))
+        Log("CONTROLLERS PlayerInputDevice.UpdateWwiseOutputDevices threw (%u times; the VR pad has no native device): kept from the game's handler", g_wwiseCaught);
+}
+
+// ---------------------------------------------------------------- the game's button prompts with the VR controllers
+// The VR controllers press keys (VrKeys.inc), so the game shows keyboard keys in its prompts ("Hold Space to jump").
+// While they are in use the game is told the current device is an Xbox pad (PlayerInputDevice device type: Keyboard
+// read or written as XboxOne), so it shows pad buttons; and each pad button is swapped for the VR button that does that
+// job in play (ButtonIconProvider.GetButtonFromInputType through the [Controls] layout: the sword shows B when the VR B
+// swings it). [VR] PadPrompts=0 turns this off.
+namespace prompts {
+typedef intptr_t (*F3)(void*, void*, void*);
+static F3 oGet, oSet, oBtn;
+static bool g_getStatic, g_setStatic, g_btnStatic, g_ok = false;
+static int g_keyboard = -1, g_xbox = -1;
+static std::map<int, int> g_btnToCtl, g_ctlToBtn;  // EControllerButtonType value <-> vrkeys::Ctl
+static void* g_provider; static MethodInfo* mRefresh;
+static bool g_wasActive = false;
+static bool Active() { lcxr::Pad p; return g_ok && g_set.controllers == 1 && g_set.padPrompts && lcxr::GetPad(&p); }
+
+static intptr_t hkGet(void* a, void* b, void* c) {
+    intptr_t r = oGet(a, b, c);
+    return (Active() && (int)r == g_keyboard) ? (intptr_t)g_xbox : r;
+}
+static intptr_t hkSet(void* a, void* b, void* c) {
+    if (Active()) { void*& v = g_setStatic ? a : b; if ((int)(intptr_t)v == g_keyboard) v = (void*)(intptr_t)g_xbox; }
+    return oSet(a, b, c);
+}
+static intptr_t hkBtn(void* a, void* b, void* c) {
+    if (!g_btnStatic) g_provider = a;
+    intptr_t r = oBtn(a, b, c);
+    if (!Active()) return r;
+    auto it = g_btnToCtl.find((int)r); if (it == g_btnToCtl.end()) return r;
+    int vr = vrkeys::VrButtonFor(it->second); if (vr < 0) return r;
+    auto jt = g_ctlToBtn.find(vr);
+    return jt == g_ctlToBtn.end() ? r : (intptr_t)jt->second;
+}
+
+static bool IsStatic(MethodInfo* m) {
+    typedef uint32_t (*Flags_t)(MethodInfo*, uint32_t*);
+    static auto flags = (Flags_t)GetProcAddress(g_ga, "il2cpp_method_get_flags");
+    return m && flags && (flags(m, nullptr) & 0x10);  // METHOD_ATTRIBUTE_STATIC
+}
+static int EnumValue(void* k, const char* name) {
+    void* f = k ? il2cpp_class_get_field_from_name(k, name) : nullptr; int v = -1;
+    if (f) il2cpp_field_static_get_value(f, &v);
+    return v;
+}
+// EControllerButtonType's names are read at run time and matched to the pad buttons by the usual names.
+static void MapButtons(void* k) {
+    typedef void* (*Fields_t)(void*, void**); typedef const char* (*FName_t)(void*);
+    auto fields = (Fields_t)GetProcAddress(g_ga, "il2cpp_class_get_fields"); auto fname = (FName_t)GetProcAddress(g_ga, "il2cpp_field_get_name");
+    if (!k || !fields || !fname) { Log("PROMPTS EControllerButtonType not readable"); return; }
+    static const struct { int ctl; const char* names[8]; } kNames[] = {
+        {vrkeys::South, {"a", "south", "cross", "facedown", "facebuttondown", "buttona", "buttonsouth", "bottom"}},
+        {vrkeys::East, {"b", "east", "circle", "faceright", "facebuttonright", "buttonb", "buttoneast", "right"}},
+        {vrkeys::West, {"x", "west", "square", "faceleft", "facebuttonleft", "buttonx", "buttonwest", "left"}},
+        {vrkeys::North, {"y", "north", "triangle", "faceup", "facebuttonup", "buttony", "buttonnorth", "top"}},
+        {vrkeys::LB, {"lb", "l1", "leftshoulder", "leftbumper", "shoulderleft", "bumperleft", "l", "lshoulder"}},
+        {vrkeys::RB, {"rb", "r1", "rightshoulder", "rightbumper", "shoulderright", "bumperright", "r", "rshoulder"}},
+        {vrkeys::LT, {"lt", "l2", "lefttrigger", "triggerleft", "zl", "ltrigger", "", ""}},
+        {vrkeys::RT, {"rt", "r2", "righttrigger", "triggerright", "zr", "rtrigger", "", ""}},
+        {vrkeys::DUp, {"dpadup", "up", "padup", "crossup", "", "", "", ""}},
+        {vrkeys::DDown, {"dpaddown", "down", "paddown", "crossdown", "", "", "", ""}},
+        {vrkeys::DLeft, {"dpadleft", "padleft", "crossleft", "", "", "", "", ""}},
+        {vrkeys::DRight, {"dpadright", "padright", "crossright", "", "", "", "", ""}},
+    };
+    std::string all;
+    void* it = nullptr;
+    while (void* f = fields(k, &it)) {
+        std::string n = fname(f); if (n == "value__") continue;
+        int v = -1; il2cpp_field_static_get_value(f, &v);
+        all += " " + n + "=" + std::to_string(v);
+        std::string low; for (char ch : n) if (isalnum((unsigned char)ch)) low += (char)tolower((unsigned char)ch);
+        for (auto& e : kNames) for (auto nm : e.names)
+            if (nm[0] && low == nm && !g_ctlToBtn.count(e.ctl)) { g_ctlToBtn[e.ctl] = v; g_btnToCtl[v] = e.ctl; }
+    }
+    std::string m; for (auto& [c, v] : g_ctlToBtn) m += std::string(" ") + vrkeys::kCtlNames[c] + "=" + std::to_string(v);
+    Log("PROMPTS EControllerButtonType:%s", all.c_str());
+    Log("PROMPTS pad buttons matched:%s", m.empty() ? " none (prompts show the pad's own layout)" : m.c_str());
+}
+
+static void Install() {
+    if (g_set.controllers != 1 || !g_set.padPrompts) { Log("PROMPTS off (keyboard prompts stay)"); return; }
+    void* kDev = FindClass("Alkawa.GameSystems", "PlayerInputDevice");
+    void* kType = FindClass("Alkawa.Engine", "EInputDeviceType");
+    void* kProv = FindClass("Alkawa.Gameplay", "ButtonIconProvider");
+    g_keyboard = EnumValue(kType, "Keyboard"); g_xbox = EnumValue(kType, "XboxOne");
+    MethodInfo* mGet = Opt(kDev, "get_CurrentInputDeviceType", 0);
+    MethodInfo* mSet = Opt(kDev, "set_CurrentInputDeviceType", 1);
+    MethodInfo* mBtn = Opt(kProv, "GetButtonFromInputType", 1);
+    mRefresh = Opt(kProv, "RefreshIcons", 0);
+    g_getStatic = IsStatic(mGet); g_setStatic = IsStatic(mSet); g_btnStatic = IsStatic(mBtn);
+    Log("PROMPTS device types Keyboard %d XboxOne %d; getter %s%s, setter %s%s, GetButtonFromInputType %s%s, RefreshIcons %s",
+        g_keyboard, g_xbox, mGet ? "found" : "MISSING", g_getStatic ? " (static)" : "", mSet ? "found" : "MISSING", g_setStatic ? " (static)" : "",
+        mBtn ? "found" : "MISSING", g_btnStatic ? " (static)" : "", mRefresh ? "found" : "missing");
+    if (g_keyboard < 0 || g_xbox < 0 || !mGet || !mSet) { Log("PROMPTS not possible: keyboard prompts stay"); return; }
+    if (!Hook(mGet, (void*)&hkGet, (void**)&oGet, "PlayerInputDevice.get_CurrentInputDeviceType (VR controllers: pad prompts)")) return;
+    if (!Hook(mSet, (void*)&hkSet, (void**)&oSet, "PlayerInputDevice.set_CurrentInputDeviceType (VR controllers: pad prompts)")) return;
+    if (mBtn) { MapButtons(FindClass("Alkawa.Gameplay", "EControllerButtonType")); Hook(mBtn, (void*)&hkBtn, (void**)&oBtn, "ButtonIconProvider.GetButtonFromInputType (VR button layout)"); }
+    g_ok = true;
+}
+// Main thread, once a frame: redraw the prompts when the VR controllers start being used or the layout changes.
+static void Update() {
+    bool act = Active();
+    if (act && (!g_wasActive || vrkeys::g_iconsDirty) && g_provider && mRefresh && !IsStatic(mRefresh)) {
+        P<void (*)(void*, MethodInfo*)>(mRefresh)(g_provider, mRefresh);
+        Log("PROMPTS button icons redrawn (%s)", g_wasActive ? "layout changed" : "VR controllers in use");
+        vrkeys::g_iconsDirty = false;
+    }
+    if (act && !g_wasActive && !g_provider) return;  // no prompt drawn yet: try again next frame
+    g_wasActive = act;
+}
+}  // namespace prompts
 
 static double g_t0;
 static void Setup() {
@@ -1170,6 +1348,8 @@ static void Setup() {
     oCompActive = Field(FindClass("UnityEngine.Rendering", "VolumeComponent"), "VolumeComponent", "active");
     void* kIS = FindClass("UnityEngine.InputSystem", "InputSystem");
     mListEnabledActions = Need(kIS, "InputSystem", "ListEnabledActions", 0);
+    if (g_set.controllers == 2) vrpad::Bind();
+    prompts::Install();
     void* kAct = FindClass("UnityEngine.InputSystem", "InputAction");
     mActionEnable = Need(kAct, "InputAction", "Enable", 0); mActionDisable = Need(kAct, "InputAction", "Disable", 0);
     g_issue = (IssuePluginEvent_t)il2cpp_resolve_icall("UnityEngine.GL::GLIssuePluginEvent");
@@ -1180,6 +1360,11 @@ static void Setup() {
     if (g_missing || !g_issue || !mRender) { g_vrOn = false; Log("VR stays off: names missing (the game may have been updated)"); return; }
     if (!Hook(mRender, (void*)&hkRender, (void**)&oRender, "UniversalRenderPipeline.Render(List<Camera>)")) { g_vrOn = false; return; }
     Hook(Need(kPipe, "UniversalRenderPipeline", "RenderCameraStack", 2), (void*)&hkStack, (void**)&oStack, "UniversalRenderPipeline.RenderCameraStack");
+    mExToString = Opt(FindClass("System", "Exception"), "ToString", 0);
+    if (g_set.controllers == 2)
+        Hook(Opt(FindClass("Alkawa.GameSystems", "PlayerInputDevice"), "UpdateWwiseOutputDevices", 0), (void*)&hkUpdateWwiseOut, (void**)&oUpdateWwiseOut,
+             "PlayerInputDevice.UpdateWwiseOutputDevices (VR pad: its exception is kept from the game)");
+    Hook(Opt(FindClass("UnityEngine", "Logger"), "LogException", 2), (void*)&hkLogException, (void**)&oLogException, "Logger.LogException (exception text to this log)");
     HookWebRequests();
     HookExit();
 }
@@ -1201,7 +1386,10 @@ static DWORD WINAPI InitThread(void*) {
     g_setCb = proxy ? (SetCb_t)GetProcAddress(proxy, "LCVR_SetMainThreadCallback") : nullptr;
     if (!g_setCb) { Log("START the game folder's winhttp.dll is not this mod's (no LCVR_SetMainThreadCallback): VR off. Reinstall the mod."); return 0; }
     while (!(g_ga = GetModuleHandleW(L"GameAssembly.dll"))) Sleep(1);
+    Log("MODULES GameAssembly at %p, UnityPlayer at %p (to read the addresses in Unity's Player.log)", (void*)g_ga, (void*)GetModuleHandleW(L"UnityPlayer.dll"));
     MH_Initialize();
+    lcxr::SetControllers(g_set.controllers != 0);
+    vrpad::Install();
     if (!BindIl2cpp()) return 0;
     g_setCb(&OnMainThread);
     Log("START waiting for the main thread (GameAssembly seen after %.3f s)", Now() - g_t0);
@@ -1219,6 +1407,38 @@ static std::string ModOff(uintptr_t a) {
         sprintf_s(o, "%s+0x%llx", b ? b + 1 : name, (unsigned long long)(a - (uintptr_t)m)); return o;
     }
     char o[32]; sprintf_s(o, "0x%llx", (unsigned long long)a); return o;
+}
+// The game ending itself (an abort comes through TerminateProcess): where from. Frames in GameAssembly are named by the
+// IL2CPP method whose code starts closest below them.
+static void LogExitStack(UINT code) {
+    void* fr[48]; USHORT n = CaptureStackBackTrace(1, 48, fr, nullptr);
+    std::vector<uintptr_t> ga; std::string line = "EXIT code " + std::to_string(code) + ", stack:";
+    for (USHORT i = 0; i < n; i++) {
+        line += " " + ModOff((uintptr_t)fr[i]);
+        HMODULE m = nullptr;
+        if (g_ga && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)fr[i], &m) && m == g_ga && ga.size() < 12)
+            ga.push_back((uintptr_t)fr[i]);
+    }
+    Log("%s", line.c_str());
+    typedef size_t (*Count_t)(const void*); typedef void* (*Get_t)(const void*, size_t);
+    auto count = (Count_t)GetProcAddress(g_ga, "il2cpp_image_get_class_count");
+    auto get = (Get_t)GetProcAddress(g_ga, "il2cpp_image_get_class");
+    if (ga.empty() || !count || !get || !il2cpp_domain_get) return;
+    std::vector<uintptr_t> best(ga.size(), 0); std::vector<std::string> names(ga.size());
+    size_t na = 0; void** as = il2cpp_domain_get_assemblies(il2cpp_domain_get(), &na);
+    for (size_t a = 0; a < na; a++) {
+        void* img = il2cpp_assembly_get_image(as[a]); size_t nc = count(img);
+        for (size_t c = 0; c < nc; c++) {
+            void* k = get(img, c); void* it = nullptr;
+            while (MethodInfo* mi = il2cpp_class_get_methods(k, &it)) {
+                uintptr_t p = (uintptr_t)mi->methodPointer; if (!p) continue;
+                for (size_t f = 0; f < ga.size(); f++)
+                    if (p <= ga[f] && p > best[f]) { best[f] = p; names[f] = std::string(il2cpp_class_get_name(k)) + "." + il2cpp_method_get_name(mi); }
+            }
+        }
+    }
+    for (size_t f = 0; f < ga.size(); f++)
+        Log("EXIT   %s = %s +0x%llx", ModOff(ga[f]).c_str(), names[f].empty() ? "?" : names[f].c_str(), (unsigned long long)(ga[f] - best[f]));
 }
 static volatile LONG g_crashLogged = 0;
 static bool SafeRead(uintptr_t* p, uintptr_t* out) { __try { *out = *p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
@@ -1245,6 +1465,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         timeBeginPeriod(1);
         wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH);
         g_gameDir = p; g_gameDir = g_gameDir.substr(0, g_gameDir.find_last_of(L"\\/") + 1);
+        MoveFileExW((g_gameDir + L"LostCrownVR.log").c_str(), (g_gameDir + L"LostCrownVR-prev.log").c_str(), MOVEFILE_REPLACE_EXISTING);  // keep the last run's log
         g_log = _wfopen((g_gameDir + L"LostCrownVR.log").c_str(), L"w");
         LoadSettings(); SaveSettings();
         Log("LostCrownVR %s (build %d), built " __DATE__ " " __TIME__, MOD_VERSION, MOD_BUILD);

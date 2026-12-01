@@ -344,6 +344,8 @@ static void ListLayers(HKEY root, const char* rootName) {
     RegCloseKey(key);
 }
 
+static std::atomic<bool> g_ctrlOn{true};  // VR controllers as a pad (see below)
+static bool CreateActions();
 static std::string g_labRuntime; static bool g_labNoFallback = false;
 void SetLabRuntime(const char* manifest, bool noFallback) { g_labRuntime = manifest ? manifest : ""; g_labNoFallback = noFallback; }
 static bool StartXr() {
@@ -481,7 +483,185 @@ static bool StartXr() {
         (int)g_format, g_eyeW, g_eyeH, (int)g_recW, (int)g_recH);
     if (!CreateSlots()) return false;
     if (!CreateSharpenPass()) Log("XR sharpen not available");
+    if (g_ctrlOn) { if (!CreateActions()) Log("CONTROLLERS not available: play with a pad"); }
+    else Log("CONTROLLERS off in the settings ([VR] Controllers=0)");
     return true;
+}
+
+// ------------------------------------------------------------------------------------------------ VR controllers as a pad
+// One action set, one action per pad control and hand (no subaction paths), suggested for the common controllers. The
+// runtime maps any other controller to one of these (SteamVR also lets the player rebind). Nothing here is fatal: if a
+// step fails, the log says so and VR runs as before with the real pad only.
+void SetControllers(bool on) { g_ctrlOn = on; }
+bool ControllersOn() { return g_ctrlOn; }
+static std::mutex g_padMx; static Pad g_pad; static bool g_padSeen = false;
+static std::atomic<float> g_rumble[2] = {0.0f, 0.0f};
+void SetRumble(float low, float high) { g_rumble[0] = low; g_rumble[1] = high; }
+bool GetPad(Pad* out) { std::lock_guard<std::mutex> lk(g_padMx); *out = g_pad; return g_padSeen; }
+
+enum Act { ALStick, ARStick, ALT, ART, ALGrip, ARGrip, AL3, AR3, AA, AB, AX, AY, AStart, ABack, AHapL, AHapR, ActCount };
+static const struct { const char* name; const char* label; XrActionType type; } kActs[ActCount] = {
+    {"left_stick", "Left stick", XR_ACTION_TYPE_VECTOR2F_INPUT}, {"right_stick", "Right stick", XR_ACTION_TYPE_VECTOR2F_INPUT},
+    {"left_trigger", "LT", XR_ACTION_TYPE_FLOAT_INPUT}, {"right_trigger", "RT", XR_ACTION_TYPE_FLOAT_INPUT},
+    {"left_grip", "LB", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"right_grip", "RB", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"left_stick_click", "L3", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"right_stick_click", "R3", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"button_a", "A", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"button_b", "B", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"button_x", "X", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"button_y", "Y", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"start", "Start", XR_ACTION_TYPE_BOOLEAN_INPUT}, {"back", "Back", XR_ACTION_TYPE_BOOLEAN_INPUT},
+    {"rumble_left", "Rumble left", XR_ACTION_TYPE_VIBRATION_OUTPUT}, {"rumble_right", "Rumble right", XR_ACTION_TYPE_VIBRATION_OUTPUT},
+};
+struct Bind { Act act; const char* path; };
+#define L_ "/user/hand/left/"
+#define R_ "/user/hand/right/"
+static const Bind kTouch[] = {
+    {ALStick, L_ "input/thumbstick"}, {ARStick, R_ "input/thumbstick"}, {ALT, L_ "input/trigger/value"}, {ART, R_ "input/trigger/value"},
+    {ALGrip, L_ "input/squeeze/value"}, {ARGrip, R_ "input/squeeze/value"}, {AL3, L_ "input/thumbstick/click"}, {AR3, R_ "input/thumbstick/click"},
+    {AA, R_ "input/a/click"}, {AB, R_ "input/b/click"}, {AX, L_ "input/x/click"}, {AY, L_ "input/y/click"}, {AStart, L_ "input/menu/click"},
+    {AHapL, L_ "output/haptic"}, {AHapR, R_ "output/haptic"},
+};
+static const Bind kIndex[] = {
+    {ALStick, L_ "input/thumbstick"}, {ARStick, R_ "input/thumbstick"}, {ALT, L_ "input/trigger/value"}, {ART, R_ "input/trigger/value"},
+    {ALGrip, L_ "input/squeeze/value"}, {ARGrip, R_ "input/squeeze/value"}, {AL3, L_ "input/thumbstick/click"}, {AR3, R_ "input/thumbstick/click"},
+    {AA, R_ "input/a/click"}, {AB, R_ "input/b/click"}, {AX, L_ "input/a/click"}, {AY, L_ "input/b/click"},
+    {AStart, L_ "input/trackpad/force"}, {ABack, R_ "input/trackpad/force"},
+    {AHapL, L_ "output/haptic"}, {AHapR, R_ "output/haptic"},
+};
+static const Bind kWmr[] = {
+    {ALStick, L_ "input/thumbstick"}, {ARStick, R_ "input/thumbstick"}, {ALT, L_ "input/trigger/value"}, {ART, R_ "input/trigger/value"},
+    {ALGrip, L_ "input/squeeze/click"}, {ARGrip, R_ "input/squeeze/click"}, {AL3, L_ "input/thumbstick/click"}, {AR3, R_ "input/thumbstick/click"},
+    {AA, R_ "input/trackpad/click"}, {AB, R_ "input/menu/click"}, {AX, L_ "input/trackpad/click"}, {AStart, L_ "input/menu/click"},
+    {AHapL, L_ "output/haptic"}, {AHapR, R_ "output/haptic"},
+};
+static const Bind kVive[] = {
+    {ALStick, L_ "input/trackpad"}, {ARStick, R_ "input/trackpad"}, {ALT, L_ "input/trigger/value"}, {ART, R_ "input/trigger/value"},
+    {ALGrip, L_ "input/squeeze/click"}, {ARGrip, R_ "input/squeeze/click"},
+    {AA, R_ "input/trackpad/click"}, {AB, R_ "input/menu/click"}, {AX, L_ "input/trackpad/click"}, {AStart, L_ "input/menu/click"},
+    {AHapL, L_ "output/haptic"}, {AHapR, R_ "output/haptic"},
+};
+#undef L_
+#undef R_
+
+static XrActionSet g_actSet = XR_NULL_HANDLE;
+static XrAction g_act[ActCount] = {};
+static XrPath g_handPath[2] = {};
+static bool g_actionsReady = false;
+static PFN_xrSyncActions p_sync; static PFN_xrGetActionStateBoolean p_getBool; static PFN_xrGetActionStateFloat p_getFloat;
+static PFN_xrGetActionStateVector2f p_getVec2; static PFN_xrApplyHapticFeedback p_haptic; static PFN_xrStopHapticFeedback p_stopHaptic;
+static PFN_xrGetCurrentInteractionProfile p_curProfile; static PFN_xrPathToString p_pathToString;
+
+static bool CreateActions() {
+    PFN_xrStringToPath toPath; PFN_xrCreateActionSet createSet; PFN_xrCreateAction createAction;
+    PFN_xrSuggestInteractionProfileBindings suggest; PFN_xrAttachSessionActionSets attach;
+    if (!GetFn("xrStringToPath", toPath) || !GetFn("xrCreateActionSet", createSet) || !GetFn("xrCreateAction", createAction) ||
+        !GetFn("xrSuggestInteractionProfileBindings", suggest) || !GetFn("xrAttachSessionActionSets", attach) ||
+        !GetFn("xrSyncActions", p_sync) || !GetFn("xrGetActionStateBoolean", p_getBool) || !GetFn("xrGetActionStateFloat", p_getFloat) ||
+        !GetFn("xrGetActionStateVector2f", p_getVec2) || !GetFn("xrApplyHapticFeedback", p_haptic) || !GetFn("xrStopHapticFeedback", p_stopHaptic) ||
+        !GetFn("xrGetCurrentInteractionProfile", p_curProfile) || !GetFn("xrPathToString", p_pathToString)) return false;
+    toPath(g_inst, "/user/hand/left", &g_handPath[0]); toPath(g_inst, "/user/hand/right", &g_handPath[1]);
+    XrActionSetCreateInfo si{XR_TYPE_ACTION_SET_CREATE_INFO};
+    strcpy_s(si.actionSetName, "gamepad"); strcpy_s(si.localizedActionSetName, "Gamepad"); si.priority = 0;
+    XRCHECK(createSet(g_inst, &si, &g_actSet));
+    for (int i = 0; i < ActCount; i++) {
+        XrActionCreateInfo ai{XR_TYPE_ACTION_CREATE_INFO};
+        strcpy_s(ai.actionName, kActs[i].name); strcpy_s(ai.localizedActionName, kActs[i].label); ai.actionType = kActs[i].type;
+        XRCHECK(createAction(g_actSet, &ai, &g_act[i]));
+    }
+    auto suggestFor = [&](const char* profile, const Bind* b, size_t n) {
+        std::vector<XrActionSuggestedBinding> v;
+        for (size_t i = 0; i < n; i++) { XrPath p = 0; if (XR_SUCCEEDED(toPath(g_inst, b[i].path, &p))) v.push_back({g_act[b[i].act], p}); }
+        XrPath pp = 0; toPath(g_inst, profile, &pp);
+        XrInteractionProfileSuggestedBinding sb{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+        sb.interactionProfile = pp; sb.countSuggestedBindings = (uint32_t)v.size(); sb.suggestedBindings = v.data();
+        XrResult r = suggest(g_inst, &sb);
+        Log("CONTROLLERS bindings for %s: %s (%d)", profile, XR_SUCCEEDED(r) ? "suggested" : "REFUSED", (int)r);
+        return XR_SUCCEEDED(r);
+    };
+    int ok = 0;
+    ok += suggestFor("/interaction_profiles/oculus/touch_controller", kTouch, std::size(kTouch));
+    ok += suggestFor("/interaction_profiles/valve/index_controller", kIndex, std::size(kIndex));
+    ok += suggestFor("/interaction_profiles/microsoft/motion_controller", kWmr, std::size(kWmr));
+    ok += suggestFor("/interaction_profiles/htc/vive_controller", kVive, std::size(kVive));
+    if (!ok) { Log("CONTROLLERS no bindings accepted: VR controllers not used"); return false; }
+    XrSessionActionSetsAttachInfo at{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO}; at.countActionSets = 1; at.actionSets = &g_actSet;
+    XRCHECK(attach(g_sess, &at));
+    g_actionsReady = true;
+    Log("CONTROLLERS actions ready: the VR controllers act as an Xbox pad (left grip + menu is Back)");
+    return true;
+}
+
+static void LogProfiles() {
+    if (!g_actionsReady) return;
+    for (int h = 0; h < 2; h++) {
+        XrInteractionProfileState st{XR_TYPE_INTERACTION_PROFILE_STATE};
+        char name[XR_MAX_PATH_LENGTH] = "none"; uint32_t n = 0;
+        if (XR_SUCCEEDED(p_curProfile(g_sess, g_handPath[h], &st)) && st.interactionProfile != XR_NULL_PATH)
+            p_pathToString(g_inst, st.interactionProfile, sizeof name, &n, name);
+        Log("CONTROLLERS %s hand: %s", h ? "right" : "left", name);
+    }
+}
+
+static int16_t Axis(float v) { v = v < -1 ? -1 : v > 1 ? 1 : v; return (int16_t)(v * 32767.0f); }
+static std::atomic<uint32_t> g_syncs{0}; static std::atomic<int> g_syncResult{0};
+void PadStats(uint32_t* syncs, int* lastResult) { *syncs = g_syncs.exchange(0); *lastResult = g_syncResult; }
+static void ReadControllers(bool focused) {
+    if (!g_actionsReady) return;
+    Pad pad;
+    if (focused) {
+        XrActiveActionSet as{g_actSet, XR_NULL_PATH};
+        XrActionsSyncInfo sy{XR_TYPE_ACTIONS_SYNC_INFO}; sy.countActiveActionSets = 1; sy.activeActionSets = &as;
+        XrResult sr = p_sync(g_sess, &sy); g_syncs++; g_syncResult = (int)sr;
+        if (sr == XR_SUCCESS) {
+            auto boolOf = [](Act a, bool& active) {
+                XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO}; gi.action = g_act[a];
+                XrActionStateBoolean s{XR_TYPE_ACTION_STATE_BOOLEAN};
+                if (XR_FAILED(p_getBool(g_sess, &gi, &s)) || !s.isActive) return false;
+                active = true; return (bool)s.currentState;
+            };
+            auto floatOf = [](Act a, bool& active) {
+                XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO}; gi.action = g_act[a];
+                XrActionStateFloat s{XR_TYPE_ACTION_STATE_FLOAT};
+                if (XR_FAILED(p_getFloat(g_sess, &gi, &s)) || !s.isActive) return 0.0f;
+                active = true; return s.currentState;
+            };
+            auto vecOf = [](Act a, bool& active) {
+                XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO}; gi.action = g_act[a];
+                XrActionStateVector2f s{XR_TYPE_ACTION_STATE_VECTOR2F};
+                if (XR_FAILED(p_getVec2(g_sess, &gi, &s)) || !s.isActive) return XrVector2f{0, 0};
+                active = true; return s.currentState;
+            };
+            bool act = false;
+            XrVector2f l = vecOf(ALStick, act), r = vecOf(ARStick, act);
+            pad.lx = Axis(l.x); pad.ly = Axis(l.y); pad.rx = Axis(r.x); pad.ry = Axis(r.y);
+            float lt = floatOf(ALT, act), rt = floatOf(ART, act);
+            pad.lt = (uint8_t)(std::clamp(lt, 0.0f, 1.0f) * 255.0f + 0.5f); pad.rt = (uint8_t)(std::clamp(rt, 0.0f, 1.0f) * 255.0f + 0.5f);
+            bool lgrip = boolOf(ALGrip, act), start = boolOf(AStart, act), back = boolOf(ABack, act);
+            if (lgrip && start) { back = true; lgrip = false; start = false; }  // left grip + menu: Back (Touch has no second menu button)
+            uint16_t b = 0;
+            if (lgrip) b |= 0x0100; if (boolOf(ARGrip, act)) b |= 0x0200;
+            if (boolOf(AL3, act)) b |= 0x0040; if (boolOf(AR3, act)) b |= 0x0080;
+            if (boolOf(AA, act)) b |= 0x1000; if (boolOf(AB, act)) b |= 0x2000; if (boolOf(AX, act)) b |= 0x4000; if (boolOf(AY, act)) b |= 0x8000;
+            if (start) b |= 0x0010; if (back) b |= 0x0020;
+            pad.buttons = b; pad.active = act;
+        }
+    }
+    std::lock_guard<std::mutex> lk(g_padMx);
+    if (pad.active && !g_padSeen) { g_padSeen = true; Log("CONTROLLERS first input seen: the VR pad is now connected to the game (XInput slot 0)"); }
+    g_pad = pad;
+}
+
+static void Rumble(bool focused) {
+    if (!g_actionsReady) return;
+    static float last[2] = {0, 0}; static double lastAt[2] = {0, 0};
+    for (int h = 0; h < 2; h++) {
+        float a = focused ? std::clamp(g_rumble[h].load(), 0.0f, 1.0f) : 0.0f;
+        XrHapticActionInfo hi{XR_TYPE_HAPTIC_ACTION_INFO}; hi.action = g_act[h ? AHapR : AHapL];
+        double now = Ms();
+        if (a <= 0.01f) { if (last[h] > 0.01f) p_stopHaptic(g_sess, &hi); last[h] = 0; continue; }
+        if (fabsf(a - last[h]) < 0.02f && now - lastAt[h] < 80) continue;
+        XrHapticVibration v{XR_TYPE_HAPTIC_VIBRATION}; v.amplitude = a; v.frequency = XR_FREQUENCY_UNSPECIFIED; v.duration = 120000000;  // 120 ms, renewed while it lasts
+        p_haptic(g_sess, &hi, (XrHapticBaseHeader*)&v);
+        last[h] = a; lastAt[h] = now;
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ maths
@@ -847,10 +1027,11 @@ static void XrThread() {
                 else if (sstate == XR_SESSION_STATE_FOCUSED && focusedAt < 0) { focusedAt = Ms(); }
             } else if (ev.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING) {
                 Log("XR the runtime recentred (reference space change): recentring the stage"); g_wantRecenter = true;
+            } else if (ev.type == XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED) { LogProfiles();
             } else if (ev.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) { g_quit = true; }
             ev = {XR_TYPE_EVENT_DATA_BUFFER};
         }
-        if (!running) { Sleep(10); continue; }
+        if (!running) { ReadControllers(false); Sleep(10); continue; }
         double t0 = Ms();
         XrFrameState fs{XR_TYPE_FRAME_STATE};
         if (XR_FAILED(p_waitFrame(g_sess, nullptr, &fs))) { Sleep(1); continue; }
@@ -866,6 +1047,7 @@ static void XrThread() {
         // Place the stage once the session is FOCUSED: Virtual Desktop reports a stand-in head pose before that (Ori VR).
         // A session that never gets focus still gets a stage after 20 s.
         bool focused = sstate == XR_SESSION_STATE_FOCUSED;
+        ReadControllers(focused); Rumble(focused);
         static double startedAt = Ms();
         if (valid && g_wantRecenter && ((focused && Ms() - focusedAt > 500) || Ms() - startedAt > 20000)) { g_wantRecenter = false; PlaceStage(views); }
         {
