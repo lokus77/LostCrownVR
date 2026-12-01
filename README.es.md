@@ -3,7 +3,7 @@
 *[English](README.md) · Español*
 
 > **Esto es un fork de [scubasteve2365/LostCrownVR](https://github.com/scubasteve2365/LostCrownVR).** Todo el trabajo de VR es del autor original. Este fork añade:
-> - **Soporte de mandos VR**: juega con los mandos de tu visor (Meta Touch, Index, WMR, Vive) en lugar de con un mando, con los botones configurables y los avisos del juego mostrando tus botones VR. Ver [Mandos VR](#mandos-vr).
+> - **Soporte de mandos VR**: juega con los mandos de tu visor (Meta Touch, Index, WMR, Vive) en lugar de con un gamepad, con los botones configurables y los avisos del juego mostrando tus botones VR. Ver [Mandos VR](#mandos-vr).
 > - **Menú VR en castellano o inglés**, a elegir en el propio menú, y una pestaña CONTROLES VR para cambiar los botones.
 > - El menú VR se abre con un clic del stick izquierdo.
 >
@@ -15,7 +15,7 @@ VR estereoscópica real para Prince of Persia: The Lost Crown. Los dos ojos se d
 
 **Descarga:** ver [Releases](../../releases).
 
-**Apoyo al autor original:** el mod es gratis. Si te gusta, puedes [invitarle a un café](https://buymeacoffee.com/scubasteve2365).
+**Apoyo al autor original:** el mod es gratis.
 
 ## Qué necesitas
 
@@ -23,7 +23,7 @@ VR estereoscópica real para Prince of Persia: The Lost Crown. Los dos ojos se d
 - Un visor VR de PC con un runtime OpenXR. Se han probado dos:
   - SteamVR, elegido como runtime OpenXR (ajustes de SteamVR, OpenXR)
   - VDXR de Virtual Desktop, para visores como Meta Quest 3
-- Un mando (tipo Xbox; los de PlayStation mediante Steam Input) o los mandos de tu visor (ver más abajo)
+- Los mandos de tu visor VR, o un gamepad tipo Xbox
 
 ## Instalación
 
@@ -77,7 +77,7 @@ Haz clic en el stick izquierdo para abrir o cerrar el menú en el visor, o pulsa
 
 ![Distribución de los mandos VR](docs/controls-es.webp)
 
-Los mandos del visor funcionan como un mando: el mod los lee con OpenXR y pulsa las teclas y botones del ratón que el propio juego asigna a cada botón del mando en la pantalla en que estés (lee la configuración de controles del juego mientras se ejecuta y la guarda en `LostCrownVR\bindings.json`). Solo pulsa teclas cuando la ventana del juego está en primer plano. El menú VR los lee como un mando. Un mando real sigue funcionando a la vez.
+Los mandos del visor funcionan como un mando: el mod los lee con OpenXR y pulsa las teclas y botones del ratón que el propio juego asigna a cada botón del mando en la pantalla en que estés. Solo pulsa teclas cuando la ventana del juego está en primer plano. 
 
 Distribución por defecto mientras juegas:
 
@@ -105,11 +105,9 @@ Los avisos del juego muestran el botón VR que tienes que pulsar para cada acci�
 
 ![Aviso del juego con el botón A](docs/prompt-vr-button.webp)
 
-`PadPrompts=0` en la sección `[VR]` vuelve a mostrar teclas.
 
 Hay asignaciones propuestas para Meta Touch, Valve Index (X / Y son A / B del mando izquierdo; los trackpads apretados son Start y Back), Windows Mixed Reality y Vive (básico). SteamVR permite cambiarlas para el juego. La vibración del juego va a los mandos.
 
-`Controllers=0` en la sección `[VR]` del ini desactiva los mandos VR. `Controllers=2` los añade al juego como un mando (experimental: el juego lo lee mal). Las líneas del log que empiezan por `CONTROLLERS` y `KEYS` muestran lo que se ha detectado.
 
 ## Ajustes del juego
 
