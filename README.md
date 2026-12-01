@@ -1,5 +1,7 @@
 # Prince of Persia: The Lost Crown VR (VR controllers fork)
 
+*English · [Español](README.es.md)*
+
 > **This is a fork of [scubasteve2365/LostCrownVR](https://github.com/scubasteve2365/LostCrownVR).** All the VR work is the original author's. This fork adds:
 > - **VR controller support**: play with your headset's controllers (Meta Touch, Index, WMR, Vive) instead of a gamepad, with a configurable button layout and the game's button prompts showing your VR buttons. See [VR controllers](#vr-controllers).
 > - **VR menu in English or Spanish** (*menú VR en castellano o inglés*), chosen in the menu itself, and a VR CONTROLS tab to change the buttons.
@@ -71,6 +73,7 @@ Click the left stick to open or close the menu in the headset, or press Insert o
 | Setting | What it does |
 |---|---|
 | Menu size, height, distance | Where this menu floats. The stage does not change |
+| Language | English or Spanish (the first start follows Windows' language) |
 | Reset to defaults | Puts every setting back to how it started |
 | Close | Closes the menu |
 
@@ -91,7 +94,11 @@ Bindings are suggested for Meta Touch, Valve Index (X / Y are the left A / B, th
 
 In play the buttons are laid out differently by default: A jumps, B swings the sword, X shoots, Y dodges or slides (Shift), the left grip drinks a potion (Q), the right grip slides too, the left trigger warps and the right trigger guards. Menus keep the pad layout (B goes back). Change it on the VR CONTROLS tab of the mod menu, or under `[Controls]` in `LostCrownVR\LostCrownVR.ini`: each VR button names the pad button whose job it does in play (for example `B=X`).
 
+![VR CONTROLS tab (Spanish)](docs/menu-vr-controls-es.webp)
+
 The game's button prompts show pad buttons for your VR layout (the button you press for each action). `PadPrompts=0` under `[VR]` shows keyboard keys instead.
+
+![A game prompt showing the VR A button](docs/prompt-vr-button.webp)
 
 `Controllers=2` instead adds them to the game as a pad (experimental: the game reads it badly). To turn this off, set `Controllers=0` under `[VR]` in `LostCrownVR\LostCrownVR.ini`. The log lines starting with `CONTROLLERS` show what was found.
 
