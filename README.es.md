@@ -86,7 +86,8 @@ Distribución por defecto mientras juegas:
 | A | Saltar |
 | B | Espada |
 | X | Disparo |
-| Y y grip derecho | Esquivar / deslizar (Mayúscula) |
+| Y | Poderes |
+| Grip derecho | Esquivar / deslizar (Mayúscula) |
 | Grip izquierdo | Poción (Q) |
 | Gatillo izquierdo | Teletransporte |
 | Gatillo derecho | Bloquear |

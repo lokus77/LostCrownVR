@@ -27,7 +27,7 @@ static MethodInfo *mActName, *mActMap, *mMapName;
 // In play (the game's Gameplay action map) each VR button can do another pad button's job: [Controls] in
 // LostCrownVR.ini, e.g. B=X means the VR B button does what the pad's X does in play. Menus keep the pad's own layout
 // (B goes back). Defaults (the player's layout from headset tests, 2026-12-01): A jumps, B swings the sword (pad X),
-// X shoots (pad Y), Y dodges / slides (pad RT, Shift), left grip drinks a potion (pad dpad up, Q), right grip slides too
+// X shoots (pad Y), Y uses the space powers (pad LB), left grip drinks a potion (pad dpad up, Q), right grip dodges / slides
 // (pad RT, Shift), left trigger warps (pad B), right trigger guards (pad LT).
 static int g_play[CtlCount];
 // The VR buttons that can be given another job (A B X Y, grips, triggers), and the pad jobs they can take: the 8 above
@@ -37,7 +37,7 @@ static const char* const kIniNames[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "R
 static const int kRoleCtls[] = {South, East, West, North, LB, RB, LT, RT, DUp, DDown, DLeft, DRight};
 static const char* const kRoleNames[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "DUP", "DDOWN", "DLEFT", "DRIGHT"};
 static const int kRoles = 12;
-static const char* const kDefaults[] = {"A", "X", "Y", "RT", "DUP", "RT", "B", "LT"};
+static const char* const kDefaults[] = {"A", "X", "Y", "LB", "DUP", "RT", "B", "LT"};
 static bool g_remapLoaded = false;
 static void LoadRemap() {
     g_remapLoaded = true;

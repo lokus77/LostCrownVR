@@ -39,7 +39,8 @@ Your VR controllers work like a pad. The mod presses the keyboard keys and mouse
 - A: jump
 - B: sword
 - X: shoot
-- Y and right grip: dodge / slide (Shift)
+- Y: powers
+- Right grip: dodge / slide (Shift)
 - Left grip: potion (Q)
 - Left trigger: warp
 - Right trigger: guard

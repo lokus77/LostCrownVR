@@ -94,7 +94,7 @@ The headset's controllers work like an Xbox pad: the mod reads them through Open
 
 Bindings are suggested for Meta Touch, Valve Index (X / Y are the left A / B, the trackpads pressed hard are Start and Back), Windows Mixed Reality and Vive wands (basic). SteamVR lets you rebind them for the game. The game's rumble goes to the controllers. Clicking the left stick opens the mod menu, as with a pad.
 
-In play the buttons are laid out differently by default: A jumps, B swings the sword, X shoots, Y dodges or slides (Shift), the left grip drinks a potion (Q), the right grip slides too, the left trigger warps and the right trigger guards. Menus keep the pad layout (B goes back). Change it on the VR CONTROLS tab of the mod menu, or under `[Controls]` in `LostCrownVR\LostCrownVR.ini`: each VR button names the pad button whose job it does in play (for example `B=X`).
+In play the buttons are laid out differently by default: A jumps, B swings the sword, X shoots, Y uses the powers, the left grip drinks a potion (Q), the right grip dodges or slides (Shift), the left trigger warps and the right trigger guards. Menus keep the pad layout (B goes back). Change it on the VR CONTROLS tab of the mod menu, or under `[Controls]` in `LostCrownVR\LostCrownVR.ini`: each VR button names the pad button whose job it does in play (for example `B=X`).
 
 ![VR CONTROLS tab (Spanish)](docs/menu-vr-controls-es.webp)
 
