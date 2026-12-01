@@ -22,8 +22,8 @@ True stereo VR for Prince of Persia: The Lost Crown. Both eyes are drawn from th
 - The Steam version of Prince of Persia: The Lost Crown, with your Ubisoft account signed in (the game needs it)
 - A PC VR headset with an OpenXR runtime. Two have been tested:
   - SteamVR, set as your OpenXR runtime (SteamVR settings, OpenXR)
-  - Virtual Desktop's VDXR, for headsets like the Meta Quest 3
-- A gamepad (Xbox type; PlayStation pads through Steam Input), or your VR controllers (see below)
+  - Virtual Desktop's VDXR, for headsets like the Meta Quest 3/Pico4
+- your VR controllers ( or a gamepad Xbox type)
 
 ## Install
 
@@ -98,11 +98,10 @@ In play the buttons are laid out differently by default: A jumps, B swings the s
 
 ![VR CONTROLS tab (Spanish)](docs/menu-vr-controls-es.webp)
 
-The game's button prompts show pad buttons for your VR layout (the button you press for each action). `PadPrompts=0` under `[VR]` shows keyboard keys instead.
+The game's button prompts show pad buttons for your VR layout (the button you press for each action).
 
 ![A game prompt showing the VR A button](docs/prompt-vr-button.webp)
 
-`Controllers=2` instead adds them to the game as a pad (experimental: the game reads it badly). To turn this off, set `Controllers=0` under `[VR]` in `LostCrownVR\LostCrownVR.ini`. The log lines starting with `CONTROLLERS` show what was found.
 
 ## Game settings
 
@@ -124,8 +123,7 @@ While VR runs the mod keeps the game's VSync and frame limit off, because it pac
 
 ## Support
 
-This mod is free. If you enjoy it and want to support more VR mods, you can
-[buy me a coffee](https://buymeacoffee.com/scubasteve2365). Thank you!
+This mod is free. If you enjoy it and want to support more VR mods. Thank you!
 
 ## Building from source
 
