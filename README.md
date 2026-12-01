@@ -79,6 +79,8 @@ Click the left stick to open or close the menu in the headset, or press Insert o
 
 ## VR controllers
 
+![VR controller layout](docs/controls-en.webp)
+
 The headset's controllers work like an Xbox pad: the mod reads them through OpenXR and presses the keyboard keys the game binds to each pad button in the current screen (its own bindings, read while it runs and saved to `LostCrownVR\bindings.json`). Keys are only pressed while the game window has the focus. The mod menu reads them as a pad. A real pad keeps working at the same time.
 
 | Controller | Pad |

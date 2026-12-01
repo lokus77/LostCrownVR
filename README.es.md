@@ -75,6 +75,8 @@ Haz clic en el stick izquierdo para abrir o cerrar el menú en el visor, o pulsa
 
 ## Mandos VR
 
+![Distribución de los mandos VR](docs/controls-es.webp)
+
 Los mandos del visor funcionan como un mando: el mod los lee con OpenXR y pulsa las teclas y botones del ratón que el propio juego asigna a cada botón del mando en la pantalla en que estés (lee la configuración de controles del juego mientras se ejecuta y la guarda en `LostCrownVR\bindings.json`). Solo pulsa teclas cuando la ventana del juego está en primer plano. El menú VR los lee como un mando. Un mando real sigue funcionando a la vez.
 
 Distribución por defecto mientras juegas:
